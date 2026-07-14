@@ -1,0 +1,4 @@
+name,email,password,role
+Juan Perez,juan@example.com,Password123!,CUSTOMER
+Maria Garcia,maria@example.com,SecurePass1!,TELLER
+Admin User,admin@example.com,AdminPass1!,ADMIN

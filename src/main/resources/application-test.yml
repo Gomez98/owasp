@@ -1,0 +1,41 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;MODE=PostgreSQL
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+  h2:
+    console:
+      enabled: false
+
+application:
+  security:
+    jwt:
+      secret-key: dGVzdC1zZWNyZXQta2V5LWZvci11bml0LXRlc3RpbmctcHVycG9zZXMtMTIzNDU2
+      expiration: 3600000
+      refresh-token:
+        expiration: 604800000
+    rate-limit:
+      enabled: false
+    input-protection:
+      enabled: true
+    headers:
+      enabled: true
+      hsts-enabled: false
+      csp-report-only: true
+      csp-report-uri: /api/v1/security/csp-report
+
+management:
+  tracing:
+    enabled: false
+  otlp:
+    tracing:
+      endpoint: http://localhost:4318/v1/traces
+
+logging:
+  level:
+    root: WARN
+    com.programandoenjava.jwt: WARN

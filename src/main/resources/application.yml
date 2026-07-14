@@ -1,0 +1,91 @@
+server:
+  port: 9100
+  server-header: ""
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: jwt-spring-security
+  datasource:
+    url: jdbc:h2:mem:securitydb;DB_CLOSE_DELAY=-1;MODE=PostgreSQL
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+        session_factory:
+          statement_inspector: com.programandoenjava.jwt.persistence.QueryAuditInspector
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  jackson:
+    default-property-inclusion: non_null
+
+application:
+  security:
+    jwt:
+      secret-key: ${JWT_SECRET_KEY:bWkgY2xhdmUgZXMgbXV5IHNlZ3VyYSAxMjM0NTY3ODkgQUJDYWJj}
+      expiration: ${JWT_EXPIRATION:3600000}
+      refresh-token:
+        expiration: ${JWT_REFRESH_EXPIRATION:604800000}
+    brute-force:
+      max-attempts: ${BRUTE_FORCE_MAX_ATTEMPTS:5}
+      lockout-minutes: ${BRUTE_FORCE_LOCKOUT_MINUTES:15}
+    rate-limit:
+      enabled: ${RATE_LIMIT_ENABLED:true}
+      login:
+        max-requests: ${RATE_LIMIT_LOGIN_MAX:20}
+        window-seconds: ${RATE_LIMIT_LOGIN_WINDOW_SECONDS:60}
+      register:
+        max-requests: ${RATE_LIMIT_REGISTER_MAX:5}
+        window-seconds: ${RATE_LIMIT_REGISTER_WINDOW_SECONDS:3600}
+    input-protection:
+      enabled: ${INPUT_PROTECTION_ENABLED:true}
+      suspicious-attempts-before-block: ${SUSPICIOUS_ATTEMPTS_BEFORE_BLOCK:3}
+      block-minutes: ${SUSPICIOUS_BLOCK_MINUTES:30}
+    headers:
+      enabled: ${SECURITY_HEADERS_ENABLED:true}
+      hsts-enabled: ${HSTS_ENABLED:false}
+      csp-report-only: ${CSP_REPORT_ONLY:true}
+      csp-report-uri: /api/v1/security/csp-report
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics,loggers
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    enabled: true
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging:
+  level:
+    root: INFO
+    com.programandoenjava.jwt: DEBUG
+    org.springframework.security: INFO
+  file:
+    name: logs/jwt-spring-security.log
+
+info:
+  application:
+    name: ${spring.application.name}
+    description: JWT Security + OWASP + Observability
+    java: 21

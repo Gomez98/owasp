@@ -1,0 +1,4421 @@
+{
+  "info": {
+    "_postman_id": "b90634d8-3f7e-439e-adb7-86a203577f17",
+    "name": "PROJECT SPRING SECURITY - TALLER COMPLETO (JWT, OWASP y Observabilidad)",
+    "description": "Colección alineada con los archivos .txt de INSTRUCTIVO TALLER/Diagramas Secuencia y su subcarpeta Test. Ejecute primero 00 - Preparación y después las carpetas en orden. Para Rate Limiting use Collection Runner y reinicie la aplicación antes de repetir inmediatamente el escenario.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test('La respuesta incluye Content-Type cuando hay body', function () {",
+          "  if (pm.response.text()) pm.expect(pm.response.headers.get('Content-Type')).to.exist;",
+          "});"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "00 - Preparación del taller",
+      "item": [
+        {
+          "name": "Inicializar variables y comprobar Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/actuator/health",
+            "description": "Ejecute primero este request o ejecute la colección completa en orden. Genera correos únicos para evitar duplicados."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = Date.now().toString();",
+                  "pm.collectionVariables.set('runId', id);",
+                  "pm.collectionVariables.set('customerEmail', `customer.${id}@example.com`);",
+                  "pm.collectionVariables.set('tellerEmail', `teller.${id}@example.com`);",
+                  "pm.collectionVariables.set('adminEmail', `admin.${id}@example.com`);",
+                  "pm.collectionVariables.set('bruteForceEmail', `bruteforce.${id}@example.com`);",
+                  "pm.collectionVariables.set('integrationEmail', `integration.${id}@example.com`);",
+                  "pm.collectionVariables.unset('accessToken');",
+                  "pm.collectionVariables.unset('refreshToken');",
+                  "pm.collectionVariables.unset('customerAccessToken');",
+                  "pm.collectionVariables.unset('customerRefreshToken');",
+                  "pm.collectionVariables.unset('tellerAccessToken');",
+                  "pm.collectionVariables.unset('tellerRefreshToken');",
+                  "pm.collectionVariables.unset('adminAccessToken');",
+                  "pm.collectionVariables.unset('adminRefreshToken');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Aplicación UP', () => pm.expect(pm.response.json().status).to.eql('UP'));",
+                  "pm.test('runId inicializado', () => pm.expect(pm.collectionVariables.get('runId')).to.not.be.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actuator Info",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/actuator/info"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Preparación previa de variables y comprobación de que la aplicación está levantada."
+    },
+    {
+      "name": "01 - Flujo de Registro de Usuario",
+      "item": [
+        {
+          "name": "Registrar CUSTOMER",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.10",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "description": "Registra un usuario CUSTOMER y guarda customerAccessToken/customerRefreshToken.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Usuario CUSTOMER\",\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{defaultPassword}}\",\n  \"role\": \"CUSTOMER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('customerAccessToken', json.access_token);",
+                  "pm.collectionVariables.set('customerRefreshToken', json.refresh_token);",
+                  "pm.test('Retorna access_token', () => pm.expect(json.access_token).to.be.a('string').and.not.empty);",
+                  "pm.test('Retorna refresh_token', () => pm.expect(json.refresh_token).to.be.a('string').and.not.empty);",
+                  "pm.test('Token Bearer', () => pm.expect(json.token_type).to.eql('Bearer'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registrar TELLER",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.11",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "description": "Registra un usuario TELLER y guarda tellerAccessToken/tellerRefreshToken.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Usuario TELLER\",\n  \"email\": \"{{tellerEmail}}\",\n  \"password\": \"{{defaultPassword}}\",\n  \"role\": \"TELLER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('tellerAccessToken', json.access_token);",
+                  "pm.collectionVariables.set('tellerRefreshToken', json.refresh_token);",
+                  "pm.test('Retorna access_token', () => pm.expect(json.access_token).to.be.a('string').and.not.empty);",
+                  "pm.test('Retorna refresh_token', () => pm.expect(json.refresh_token).to.be.a('string').and.not.empty);",
+                  "pm.test('Token Bearer', () => pm.expect(json.token_type).to.eql('Bearer'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registrar ADMIN",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.12",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "description": "Registra un usuario ADMIN y guarda adminAccessToken/adminRefreshToken.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Usuario ADMIN\",\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{defaultPassword}}\",\n  \"role\": \"ADMIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('adminAccessToken', json.access_token);",
+                  "pm.collectionVariables.set('adminRefreshToken', json.refresh_token);",
+                  "pm.test('Retorna access_token', () => pm.expect(json.access_token).to.be.a('string').and.not.empty);",
+                  "pm.test('Retorna refresh_token', () => pm.expect(json.refresh_token).to.be.a('string').and.not.empty);",
+                  "pm.test('Token Bearer', () => pm.expect(json.token_type).to.eql('Bearer'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registro duplicado - 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.13",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Usuario duplicado\",\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{defaultPassword}}\",\n  \"role\": \"CUSTOMER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', function () { pm.response.to.have.status(409); });",
+                  "pm.test('Mensaje de duplicado', () => pm.expect(pm.response.json().message).to.include('already exists'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registro inválido - campos vacíos",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.14",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"\",\n  \"email\": \"\",\n  \"password\": \"\",\n  \"role\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Corresponde a INSTRUCTIVO TALLER/Diagramas Secuencia/Flujo de Registro de Usuario.txt."
+    },
+    {
+      "name": "02 - Flujo de LoginAutenticación",
+      "item": [
+        {
+          "name": "Login CUSTOMER",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.20",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{defaultPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('customerAccessToken', json.access_token);",
+                  "pm.collectionVariables.set('customerRefreshToken', json.refresh_token);",
+                  "pm.test('Par de tokens generado', () => { pm.expect(json.access_token).to.not.be.empty; pm.expect(json.refresh_token).to.not.be.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login TELLER",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.21",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{tellerEmail}}\",\n  \"password\": \"{{defaultPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('tellerAccessToken', json.access_token);",
+                  "pm.collectionVariables.set('tellerRefreshToken', json.refresh_token);",
+                  "pm.test('Par de tokens generado', () => { pm.expect(json.access_token).to.not.be.empty; pm.expect(json.refresh_token).to.not.be.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login ADMIN",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.22",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{defaultPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('adminAccessToken', json.access_token);",
+                  "pm.collectionVariables.set('adminRefreshToken', json.refresh_token);",
+                  "pm.test('Par de tokens generado', () => { pm.expect(json.access_token).to.not.be.empty; pm.expect(json.refresh_token).to.not.be.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login con credenciales inválidas - 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.23",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"PasswordIncorrecto123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login con campos vacíos - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.24",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"\",\n  \"password\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Corresponde a Flujo de LoginAutenticación.txt: validación, bloqueo, credenciales y emisión/rotación de tokens."
+    },
+    {
+      "name": "03 - Flujo de Refresh Token",
+      "item": [
+        {
+          "name": "Refresh Token - endpoint principal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerRefreshToken}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.30",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/refresh"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('customerAccessToken', json.access_token);",
+                  "pm.collectionVariables.set('customerRefreshToken', json.refresh_token);",
+                  "pm.test('Tokens rotados', () => pm.expect(json.access_token).to.not.be.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh Token - alias del instructivo /refresh-token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerRefreshToken}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.31",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/refresh-token"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('customerAccessToken', json.access_token);",
+                  "pm.collectionVariables.set('customerRefreshToken', json.refresh_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh sin Authorization - 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.32",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/refresh"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh usando access token - 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerAccessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.33",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/refresh"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Corresponde a Flujo de Refresh Token.txt. Incluye endpoint actual y alias /refresh-token de la colección/diagrama base."
+    },
+    {
+      "name": "04 - Flujo de Validación JWT (Request Autenticado)",
+      "item": [
+        {
+          "name": "Protected me con token válido",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerAccessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.40",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/protected/me"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const json = pm.response.json();",
+                  "pm.test('Usuario autenticado', () => pm.expect(json.authenticated).to.eql(true));",
+                  "pm.test('Incluye scope read', () => pm.expect(json.authorities.join(',')).to.include('SCOPE_accounts:read'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Protected me sin token - 401",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.41"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/protected/me"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Protected me con token inválido - 401",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer eyJhbGciOiJIUzI1NiJ9.invalid.signature"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.42"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/protected/me"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar cuentas con JWT válido",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerAccessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.43",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/accounts"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Corresponde a Flujo de Validación JWT (Request Autenticado).txt."
+    },
+    {
+      "name": "05 - Autorización por roles y scopes",
+      "item": [
+        {
+          "name": "CUSTOMER - leer cuentas (accounts:read) - 200",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerAccessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.50",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/accounts"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CUSTOMER - crear cuenta sin scope write - 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerAccessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.51",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/accounts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cuenta Customer\",\n  \"initialBalance\": 1000.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TELLER - crear cuenta (accounts:write) - 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.52",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/accounts",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cuenta Teller\",\n  \"initialBalance\": 5000.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TELLER - transferencia (transfers:create) - 200",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.53",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/accounts/1/transfer",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"toAccountId\": 2,\n  \"amount\": 750.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TELLER - beneficiario sin scope manage - 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tellerAccessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.54",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/accounts/1/beneficiaries",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"beneficiaryName\": \"Beneficiario Teller\",\n  \"beneficiaryEmail\": \"beneficiario@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ADMIN - agregar beneficiario - 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminAccessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.55",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/accounts/1/beneficiaries",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"beneficiaryName\": \"Beneficiario Admin\",\n  \"beneficiaryEmail\": \"beneficiario.admin@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Valida ADMIN/TELLER/CUSTOMER y scopes accounts:read, accounts:write, transfers:create y beneficiaries:manage."
+    },
+    {
+      "name": "06 - Flujo de Logout",
+      "item": [
+        {
+          "name": "Login previo para token de logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.60",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\":\"{{customerEmail}}\",\n  \"password\":\"{{defaultPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const json=pm.response.json();",
+                  "pm.collectionVariables.set('logoutAccessToken', json.access_token);",
+                  "pm.collectionVariables.set('logoutRefreshToken', json.refresh_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout exitoso",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{logoutAccessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.61",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/logout"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Mensaje logout', () => pm.expect(pm.response.json().message).to.eql('Logout successful'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Usar token revocado después del logout - 401",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{logoutAccessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.62",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/protected/me"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout sin token - 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.63",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/logout"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Corresponde a Flujo de Logout.txt. Revoca el token, limpia el contexto y verifica que ya no funcione."
+    },
+    {
+      "name": "07 - Flujo de Bloqueo de Cuenta (Brute Force Protection)",
+      "item": [
+        {
+          "name": "Preparar usuario para brute force",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.70",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\":\"Usuario Brute Force\",\n  \"email\":\"{{bruteForceEmail}}\",\n  \"password\":\"{{defaultPassword}}\",\n  \"role\":\"CUSTOMER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Intento fallido 1 de 5",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.71",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\":\"{{bruteForceEmail}}\",\n  \"password\":\"WrongPassword123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Intento fallido 2 de 5",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.71",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\":\"{{bruteForceEmail}}\",\n  \"password\":\"WrongPassword123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Intento fallido 3 de 5",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.71",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\":\"{{bruteForceEmail}}\",\n  \"password\":\"WrongPassword123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Intento fallido 4 de 5",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.71",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\":\"{{bruteForceEmail}}\",\n  \"password\":\"WrongPassword123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Intento fallido 5 de 5",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.71",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\":\"{{bruteForceEmail}}\",\n  \"password\":\"WrongPassword123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Intento con contraseña correcta después del bloqueo - 429",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.71",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\":\"{{bruteForceEmail}}\",\n  \"password\":\"{{defaultPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 429', function () { pm.response.to.have.status(429); });",
+                  "pm.test('Cuenta temporalmente bloqueada', () => pm.expect(pm.response.json().message).to.include('temporarily locked'));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Corresponde a los dos archivos de flujo/test de Brute Force. Límite: 5 fallos; bloqueo: 15 minutos."
+    },
+    {
+      "name": "08 - A07 Rate Limiting y Test",
+      "item": [
+        {
+          "name": "Login: 20 solicitudes/minuto por IP",
+          "item": [
+            {
+              "name": "Login rate limit 01 - esperado 401",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.1.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login rate limit 02 - esperado 401",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.2.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login rate limit 03 - esperado 401",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.3.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login rate limit 04 - esperado 401",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.4.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login rate limit 05 - esperado 401",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.5.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login rate limit 06 - esperado 401",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.6.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login rate limit 07 - esperado 401",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.7.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login rate limit 08 - esperado 401",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.8.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login rate limit 09 - esperado 401",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.9.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login rate limit 10 - esperado 401",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.10.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login rate limit 11 - esperado 401",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.11.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login rate limit 12 - esperado 401",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.12.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login rate limit 13 - esperado 401",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.13.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login rate limit 14 - esperado 401",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.14.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login rate limit 15 - esperado 401",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.15.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login rate limit 16 - esperado 401",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.16.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login rate limit 17 - esperado 401",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.17.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login rate limit 18 - esperado 401",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.18.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login rate limit 19 - esperado 401",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.19.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login rate limit 20 - esperado 401",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.20.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Login rate limit 21 - esperado 429",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.80",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/login",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\":\"rate.login.21.{{runId}}@example.com\",\n  \"password\":\"WrongPassword123!\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 429', function () { pm.response.to.have.status(429); });",
+                      "pm.test('Header X-RateLimit-Limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);",
+                      "pm.test('Header X-RateLimit-Remaining', () => pm.expect(pm.response.headers.get('X-RateLimit-Remaining')).to.exist);",
+                      "pm.test('Header X-RateLimit-Reset', () => pm.expect(pm.response.headers.get('X-RateLimit-Reset')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "description": "Use Runner y ejecute la carpeta desde el request 01. El request 21 debe retornar 429."
+        },
+        {
+          "name": "Register: 5 solicitudes/hora por IP",
+          "item": [
+            {
+              "name": "Register rate limit 01 - esperado 201",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.81",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/register",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\":\"Rate Register 1\",\n  \"email\":\"rate.register.1.{{runId}}@example.com\",\n  \"password\":\"{{defaultPassword}}\",\n  \"role\":\"CUSTOMER\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                      "pm.test('Incluye headers rate limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Register rate limit 02 - esperado 201",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.81",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/register",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\":\"Rate Register 2\",\n  \"email\":\"rate.register.2.{{runId}}@example.com\",\n  \"password\":\"{{defaultPassword}}\",\n  \"role\":\"CUSTOMER\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                      "pm.test('Incluye headers rate limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Register rate limit 03 - esperado 201",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.81",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/register",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\":\"Rate Register 3\",\n  \"email\":\"rate.register.3.{{runId}}@example.com\",\n  \"password\":\"{{defaultPassword}}\",\n  \"role\":\"CUSTOMER\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                      "pm.test('Incluye headers rate limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Register rate limit 04 - esperado 201",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.81",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/register",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\":\"Rate Register 4\",\n  \"email\":\"rate.register.4.{{runId}}@example.com\",\n  \"password\":\"{{defaultPassword}}\",\n  \"role\":\"CUSTOMER\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                      "pm.test('Incluye headers rate limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Register rate limit 05 - esperado 201",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.81",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/register",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\":\"Rate Register 5\",\n  \"email\":\"rate.register.5.{{runId}}@example.com\",\n  \"password\":\"{{defaultPassword}}\",\n  \"role\":\"CUSTOMER\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                      "pm.test('Incluye headers rate limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Register rate limit 06 - esperado 429",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  },
+                  {
+                    "key": "X-Forwarded-For",
+                    "value": "203.0.113.81",
+                    "type": "text"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/v1/auth/register",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\":\"Rate Register 6\",\n  \"email\":\"rate.register.6.{{runId}}@example.com\",\n  \"password\":\"{{defaultPassword}}\",\n  \"role\":\"CUSTOMER\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 429', function () { pm.response.to.have.status(429); });",
+                      "pm.test('Incluye headers rate limit', () => pm.expect(pm.response.headers.get('X-RateLimit-Limit')).to.exist);"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "description": "Use Runner y ejecute la carpeta desde el request 01. El request 06 debe retornar 429."
+        }
+      ],
+      "description": "Corresponde a A07 Rate Limiting y Test.txt. Reinicie la aplicación antes de repetir inmediatamente esta carpeta."
+    },
+    {
+      "name": "09 - A03 XSS - Detección y Test",
+      "item": [
+        {
+          "name": "XSS en name: script tag - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.90",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\":\"<script>alert('XSS')</script>\",\n  \"email\":\"xss.1.{{runId}}@example.com\",\n  \"password\":\"{{defaultPassword}}\",\n  \"role\":\"CUSTOMER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "XSS en email: javascript protocol - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.91",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"javascript:alert('XSS')\",\n  \"password\": \"Password123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "XSS en name: img onerror - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.92",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\":\"<img src=x onerror=alert('XSS')>\",\n  \"email\":\"xss.2.{{runId}}@example.com\",\n  \"password\":\"{{defaultPassword}}\",\n  \"role\":\"CUSTOMER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bloqueo IP XSS - intento sospechoso 1",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.93",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"<script>alert(1)</script>\",\n  \"email\": \"xss.block.1.{{runId}}@example.com\",\n  \"password\": \"Password123!\",\n  \"role\": \"CUSTOMER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bloqueo IP XSS - intento sospechoso 2",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.93",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"javascript:alert(2)\",\n  \"email\": \"xss.block.2.{{runId}}@example.com\",\n  \"password\": \"Password123!\",\n  \"role\": \"CUSTOMER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bloqueo IP XSS - intento sospechoso 3",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.93",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"<svg onload=alert(3)>\",\n  \"email\": \"xss.block.3.{{runId}}@example.com\",\n  \"password\": \"Password123!\",\n  \"role\": \"CUSTOMER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bloqueo IP XSS - cuarto request válido retorna 429",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.93",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"valid@example.com\",\n  \"password\": \"Password123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 429', function () { pm.response.to.have.status(429); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Corresponde a A03 XSS - Detección y Test.txt. Incluye detección y bloqueo de IP tras 3 eventos sospechosos."
+    },
+    {
+      "name": "10 - A03 SQL Injection - Detección y Test",
+      "item": [
+        {
+          "name": "SQLi: ' OR '1'='1 - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.100",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"' OR '1'='1\",\n  \"password\": \"anything\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SQLi: admin'-- - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.101",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin'--\",\n  \"password\": \"anything\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SQLi: DROP TABLE en name - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.102",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"'; DROP TABLE users--\",\n  \"email\": \"sql.1@example.com\",\n  \"password\": \"Password123!\",\n  \"role\": \"CUSTOMER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bloqueo IP SQLi - intento sospechoso 1",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.103",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"' OR 1=1--\",\n  \"password\": \"anything\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bloqueo IP SQLi - intento sospechoso 2",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.103",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"1' UNION SELECT * FROM users--\",\n  \"password\": \"anything\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bloqueo IP SQLi - intento sospechoso 3",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.103",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"'; EXEC xp_cmdshell('dir')--\",\n  \"password\": \"anything\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bloqueo IP SQLi - cuarto request válido retorna 429",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.103",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"valid@example.com\",\n  \"password\": \"Password123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 429', function () { pm.response.to.have.status(429); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Corresponde a A03 SQL Injection - Detección y Test.txt."
+    },
+    {
+      "name": "11 - A05 Security Headers y CSP Test",
+      "item": [
+        {
+          "name": "Verificar headers en Actuator Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/actuator/health"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('X-Frame-Options DENY', () => pm.expect(pm.response.headers.get('X-Frame-Options')).to.eql('DENY'));",
+                  "pm.test('X-Content-Type-Options nosniff', () => pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff'));",
+                  "pm.test('X-XSS-Protection', () => pm.expect(pm.response.headers.get('X-XSS-Protection')).to.eql('1; mode=block'));",
+                  "pm.test('Referrer-Policy', () => pm.expect(pm.response.headers.get('Referrer-Policy')).to.eql('strict-origin-when-cross-origin'));",
+                  "pm.test('Permissions-Policy', () => pm.expect(pm.response.headers.get('Permissions-Policy')).to.exist);",
+                  "pm.test('CSP o CSP Report Only', () => pm.expect(pm.response.headers.get('Content-Security-Policy') || pm.response.headers.get('Content-Security-Policy-Report-Only')).to.exist);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verificar Cache-Control en endpoint auth",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.110",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"notfound@example.com\",\n  \"password\": \"Password123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('Cache-Control no-store', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Enviar reporte CSP válido",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/csp-report"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.111"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/security/csp-report",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"csp-report\": {\n    \"document-uri\": \"https://example.com/page\",\n    \"violated-directive\": \"script-src 'self'\",\n    \"blocked-uri\": \"https://evil.example/malicious.js\",\n    \"source-file\": \"https://example.com/page\",\n    \"line-number\": 42,\n    \"column-number\": 10\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reporte CSP inválido - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/csp-report"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.112"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/security/csp-report",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"csp-report\": {\n    \"document-uri\": \"\",\n    \"violated-directive\": \"\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Corresponde a A05 Security Headers y Test.txt. HSTS solo se espera al usar HTTPS y perfil productivo."
+    },
+    {
+      "name": "12 - Flujo de Observabilidad (Métricas → Prometheus → Alertmanager)",
+      "item": [
+        {
+          "name": "Actuator Prometheus - todas las métricas",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/actuator/prometheus"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Contiene métrica login', () => pm.expect(pm.response.text()).to.include('auth_login'));",
+                  "pm.test('Contiene métricas JVM', () => pm.expect(pm.response.text()).to.include('jvm_memory_used_bytes'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actuator métrica auth.login.success",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/actuator/metrics/auth.login.success"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Prometheus Ready",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{prometheusUrl}}/-/ready"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Prometheus Targets",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{prometheusUrl}}/api/v1/targets"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Prometheus Query - login success",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{prometheusUrl}}/api/v1/query?query=auth_login_success_total"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Prometheus Query - rate login failures",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{prometheusUrl}}/api/v1/query?query=rate(auth_login_failure_total%5B5m%5D)*60"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Prometheus Rules y Alerts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{prometheusUrl}}/api/v1/rules"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Prometheus recargar configuración",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{prometheusUrl}}/-/reload"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP esperado', function () { pm.expect([200,204]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Alertmanager Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{alertmanagerUrl}}/api/v2/status"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Alertmanager Alerts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{alertmanagerUrl}}/api/v2/alerts"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Corresponde a Flujo de Observabilidad (Métricas → Prometheus → Alertmanager).txt. Requiere docker compose up -d."
+    },
+    {
+      "name": "13 - Flujo Completo de Distributed Tracing (OpenTelemetry → Jaeger)",
+      "item": [
+        {
+          "name": "Generar trace con request autenticado",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminAccessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.130",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/protected/me"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const traceId = pm.response.headers.get('X-Trace-Id');",
+                  "if (traceId) pm.collectionVariables.set('lastTraceId', traceId);",
+                  "pm.test('X-Request-Id presente', () => pm.expect(pm.response.headers.get('X-Request-Id')).to.exist);",
+                  "pm.test('X-Trace-Id presente cuando tracing está activo', () => pm.expect(traceId).to.exist);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Jaeger Services",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{jaegerUrl}}/api/services"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Jaeger Traces del servicio",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{jaegerUrl}}/api/traces?service=jwt-spring-security&limit=20"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Jaeger Trace por traceId",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{jaegerUrl}}/api/traces/{{lastTraceId}}",
+            "description": "Puede devolver 404 durante unos segundos mientras el exporter envía el batch. Reejecute después de generar tráfico."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP esperado', function () { pm.expect([200,404]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Corresponde al flujo OpenTelemetry → OTLP → Jaeger."
+    },
+    {
+      "name": "14 - Flujo Completo de ELK Stack",
+      "item": [
+        {
+          "name": "Generar log de autenticación",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.140",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\":\"{{adminEmail}}\",\n  \"password\":\"{{defaultPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Elasticsearch Cluster Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{elasticsearchUrl}}/_cluster/health"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Elasticsearch índices de logs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{elasticsearchUrl}}/_cat/indices/spring-boot-logs-*?format=json"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP esperado', function () { pm.expect([200,404]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buscar últimos logs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{elasticsearchUrl}}/spring-boot-logs-*/_search?size=20&sort=%40timestamp%3Adesc"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP esperado', function () { pm.expect([200,404]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logstash Node Stats",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{logstashUrl}}/_node/stats"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Kibana Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{kibanaUrl}}/api/status"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Corresponde a Flujo Completo de ELK Stack.txt. Puede haber 404 en el índice antes de que el primer log llegue a Logstash."
+    },
+    {
+      "name": "15 - Flujo de Configuración y Datasources de Grafana",
+      "item": [
+        {
+          "name": "Grafana Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{grafanaUrl}}/api/health"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Grafana Datasources",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{grafanaUrl}}/api/datasources",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{grafanaUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{grafanaPassword}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const names=pm.response.json().map(d=>d.name);",
+                  "pm.test('Datasource Prometheus', () => pm.expect(names).to.include('Prometheus'));",
+                  "pm.test('Datasource Jaeger', () => pm.expect(names).to.include('Jaeger'));",
+                  "pm.test('Datasource Elasticsearch Logs', () => pm.expect(names).to.include('Elasticsearch Logs'));",
+                  "pm.test('Datasource Alertmanager', () => pm.expect(names).to.include('Alertmanager'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Grafana Dashboards provisionados",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{grafanaUrl}}/api/search?type=dash-db",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{grafanaUser}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{grafanaPassword}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Prometheus datasource - conexión directa",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{prometheusUrl}}/api/v1/query?query=up"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Jaeger datasource - conexión directa",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{jaegerUrl}}/api/services"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Elasticsearch datasource - conexión directa",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{elasticsearchUrl}}/_cluster/health"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Alertmanager datasource - conexión directa",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{alertmanagerUrl}}/api/v2/status"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Corresponde a Flujo de Configuración y Datasources de Grafana.txt. Los datasources y dashboards se aprovisionan por archivos al levantar Docker."
+    },
+    {
+      "name": "16 - Integration Test Auth Service Security",
+      "item": [
+        {
+          "name": "1. Registrar usuario de integración",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.160",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\":\"Integration User\",\n  \"email\":\"{{integrationEmail}}\",\n  \"password\":\"{{defaultPassword}}\",\n  \"role\":\"CUSTOMER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "const json=pm.response.json();",
+                  "pm.collectionVariables.set('integrationAccessToken', json.access_token);",
+                  "pm.collectionVariables.set('integrationRefreshToken', json.refresh_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Login exitoso",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.161",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\":\"{{integrationEmail}}\",\n  \"password\":\"{{defaultPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const json=pm.response.json();",
+                  "pm.collectionVariables.set('integrationAccessToken', json.access_token);",
+                  "pm.collectionVariables.set('integrationRefreshToken', json.refresh_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Acceso protegido",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{integrationAccessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.162",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/protected/me"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Rotar tokens con refresh",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{integrationRefreshToken}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.163",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/refresh"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const json=pm.response.json();",
+                  "pm.collectionVariables.set('integrationAccessToken', json.access_token);",
+                  "pm.collectionVariables.set('integrationRefreshToken', json.refresh_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. Acceso con token rotado",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{integrationAccessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.164",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/protected/me"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6. Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{integrationAccessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.165",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/logout"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7. Token revocado ya no funciona",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{integrationAccessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "203.0.113.166",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/protected/me"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Corresponde a Integration Test Auth Service Security.txt y ejecuta un recorrido end-to-end."
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:9100",
+      "type": "string"
+    },
+    {
+      "key": "prometheusUrl",
+      "value": "http://localhost:9090",
+      "type": "string"
+    },
+    {
+      "key": "alertmanagerUrl",
+      "value": "http://localhost:9093",
+      "type": "string"
+    },
+    {
+      "key": "grafanaUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "jaegerUrl",
+      "value": "http://localhost:16686",
+      "type": "string"
+    },
+    {
+      "key": "elasticsearchUrl",
+      "value": "http://localhost:9200",
+      "type": "string"
+    },
+    {
+      "key": "logstashUrl",
+      "value": "http://localhost:9600",
+      "type": "string"
+    },
+    {
+      "key": "kibanaUrl",
+      "value": "http://localhost:5601",
+      "type": "string"
+    },
+    {
+      "key": "grafanaUser",
+      "value": "admin",
+      "type": "string"
+    },
+    {
+      "key": "grafanaPassword",
+      "value": "admin",
+      "type": "string"
+    },
+    {
+      "key": "defaultPassword",
+      "value": "Password123!",
+      "type": "string"
+    },
+    {
+      "key": "runId",
+      "value": "manual",
+      "type": "string"
+    },
+    {
+      "key": "customerEmail",
+      "value": "customer.manual@example.com",
+      "type": "string"
+    },
+    {
+      "key": "tellerEmail",
+      "value": "teller.manual@example.com",
+      "type": "string"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin.manual@example.com",
+      "type": "string"
+    },
+    {
+      "key": "bruteForceEmail",
+      "value": "bruteforce.manual@example.com",
+      "type": "string"
+    },
+    {
+      "key": "integrationEmail",
+      "value": "integration.manual@example.com",
+      "type": "string"
+    },
+    {
+      "key": "customerAccessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customerRefreshToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "tellerAccessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "tellerRefreshToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "adminAccessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "adminRefreshToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "lastTraceId",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+sequenceDiagram
+  autonumber
+  participant Client
+  participant Controller
+  participant InputValidationService
+  participant XSSPattern as XSS_PATTERN
+  participant Test as InputValidationServiceTest
+
+  rect rgb(255, 230, 230)
+    Note over Client,XSSPattern: ATAQUE: XSS (Cross-Site Scripting)
+    Client->>Controller: POST /api/v1/auth/register<br/>{"name":"<script>alert('XSS')</script>"}
+    Controller->>InputValidationService: validateInput(name, "name")
+    InputValidationService->>XSSPattern: containsXSS(name)
+    Note over XSSPattern: Detecta script, javascript:, onerror=, onload=, iframe, object, embed y svg
+    XSSPattern-->>InputValidationService: true (DETECTED!)
+    InputValidationService->>InputValidationService: log.warn("XSS attempt detected")
+    InputValidationService-->>Controller: throw XssDetectedException
+    Controller-->>Client: 400 Bad Request
+  end
+
+  rect rgb(230, 255, 230)
+    Note over Test,XSSPattern: TEST: shouldDetectXSS
+    loop Payloads XSS
+      Test->>InputValidationService: containsXSS(payload)
+      InputValidationService->>XSSPattern: matcher(payload).find()
+      XSSPattern-->>InputValidationService: true
+      InputValidationService-->>Test: true
+      Test->>Test: assertThat(result).isTrue()
+    end
+  end
+
+  rect rgb(230, 255, 230)
+    Note over Test,XSSPattern: TEST: shouldSanitizeDangerousCharacters
+    Test->>InputValidationService: sanitizeInput("<script>alert('test')</script>")
+    InputValidationService->>InputValidationService: escapar caracteres HTML peligrosos
+    InputValidationService-->>Test: texto sanitizado
+    Test->>Test: no contiene < ni >
+  end
