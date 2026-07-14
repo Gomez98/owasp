@@ -6,6 +6,7 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -47,6 +48,15 @@ public class GlobalExceptionHandler {
         ApiError body = ApiError.validation(400, "Bad Request", "Validation failed",
                 request.getRequestURI(), errors);
         return ResponseEntity.badRequest().body(body);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    ResponseEntity<ApiError> accessDenied(AccessDeniedException ex, HttpServletRequest request) {
+        return error(
+                HttpStatus.FORBIDDEN,
+                "Insufficient permissions to access this resource",
+                request
+        );
     }
 
     @ExceptionHandler(Exception.class)

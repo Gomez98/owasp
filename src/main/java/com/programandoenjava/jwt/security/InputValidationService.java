@@ -30,7 +30,7 @@ public class InputValidationService implements XssValidatorPort, SqlInjectionVal
     );
 
     private static final List<Pattern> SQL_PATTERNS = List.of(
-            pattern("(?:'|%27)\\s*(?:or|and)\\s+(?:'[^']*'|\\d+)\\s*=\\s*(?:'[^']*'|\\d+)"),
+            pattern("(?:'|%27)\\s*(?:or|and)\\s+(?:'[^']*'?|\\d+)\\s*=\\s*(?:'[^']*'?|\\d+)"),
             pattern("(?:--|/\\*|\\*/|#)"),
             pattern("\\bunion\\s+(?:all\\s+)?select\\b"),
             pattern(";\\s*(?:select|insert|update|delete|drop|alter|create|truncate|exec|execute|declare|grant|revoke|shutdown|backup)\\b"),
@@ -113,9 +113,14 @@ public class InputValidationService implements XssValidatorPort, SqlInjectionVal
 
     public String sanitizeForLog(String input) {
         if (input == null) return null;
-        String clean = input.replaceAll("[\\r\\n\\t]", "_")
-                .replace("<", "&lt;").replace(">", "&gt;")
-                .replace("\"", "&quot;");
+        String clean = input
+                .replaceAll("[\\r\\n\\t]", "_")
+                .replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#x27;");
+
         return clean.substring(0, Math.min(clean.length(), 120));
     }
 
